@@ -236,6 +236,15 @@ object RadaEngine {
     }
 
     @Synchronized
+    /** Adapt to noise moved its boost: re-apply only the EQ. */
+    fun reapplyEq() {
+        if (!_status.value.running) return
+        val s = _settings.value; val active = !_status.value.bypassed
+        (listOfNotNull(global) + sessions.values.mapNotNull { it.dp }).forEach { dp ->
+            runCatching { applyDynamics(dp, s, active) }.onFailure { Log.w(TAG, "dynamics", it) }
+        }
+    }
+
     private fun applyAll() {
         if (!_status.value.running) return
         val s = _settings.value
@@ -252,7 +261,7 @@ object RadaEngine {
         for (ch in 0..1) {
             val eq = DynamicsProcessing.Eq(true, true, Settings.BAND_COUNT)
             for (i in 0 until Settings.BAND_COUNT) {
-                eq.setBand(i, DynamicsProcessing.EqBand(true, Settings.CUTOFFS[i], s.bandGain(i) + s.widthCut(ch, i)))
+                eq.setBand(i, DynamicsProcessing.EqBand(true, Settings.CUTOFFS[i], (s.bandGain(i) + s.widthCut(ch, i) + NoiseAdapt.bandBoost(i)).coerceIn(-15f, 18f)))
             }
             dp.setPreEqByChannelIndex(ch, eq)
         }

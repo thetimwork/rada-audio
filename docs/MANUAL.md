@@ -151,6 +151,15 @@ Crossfeed and Virtual surround are for headphones. While you play through a spea
 
 <img src="screens/phone-studio-light.png" width="300" alt="Studio">
 
+**Adapt to noise.** Rada can't cancel noise, but it can keep music clear when it gets loud around you. Switch it on (Rada asks for microphone access the first time). It measures how loud it is through the phone's own microphone, never your earbuds' mic, and shows the level with a place it sounds like: a quiet room, an office, a busy street, a matatu or a plane.
+
+- Below about 45 dB it does nothing. As it gets louder it lifts bass and clarity, fully by about 80 dB, never more than +6 dB bass and +4.5 dB clarity.
+- It reacts over about two seconds, so a passing hoot doesn't make the music pump. **Gentle**, **Normal** and **Strong** set how much it lifts.
+- The lift is added on top of your EQ. Your EQ settings don't change.
+- It's off while you play through a speaker, and the microphone is released then.
+- While it listens, Android shows its green microphone dot. That's expected.
+- The dB number is an estimate: phone microphones aren't calibrated.
+
 **Dynamics.**
 
 - **Peak limiter** stops clipping.
@@ -273,7 +282,7 @@ Rada marks these in the app rather than pretending they work:
 
 ## 16. Privacy
 
-Rada processes sound on your phone, live. It does not record, store or upload audio. Saved settings and profiles stay on your phone. Advanced mode's capture is used only to process and play the sound back straight away.
+Rada processes sound on your phone, live. It does not record, store or upload audio. Adapt to noise uses the phone's microphone only to compute a loudness number; no sound is kept. Saved settings and profiles stay on your phone. Advanced mode's capture is used only to process and play the sound back straight away.
 
 ---
 

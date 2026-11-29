@@ -2,6 +2,11 @@
 
 Alpha builds are published under Releases as `alpha-N`, where N is the build number.
 
+## alpha-12
+- Adapt to noise (Studio tab): measures how loud it is around you through the phone's own microphone and lifts bass and clarity so noise doesn't swallow the music. Nothing below 45 dB, full lift by 80 dB, capped at +6 dB bass and +4.5 dB clarity, reacts over about two seconds. Gentle, Normal, Strong. Added on top of your EQ without changing it. Off on speakers. Shows the level with a place icon (quiet room, office, busy street, matatu, plane). Off by default.
+- Only a loudness number is computed; no audio is kept, saved or sent. Android shows its microphone dot while it listens. The dB figure is an estimate.
+- The engine notification service now declares microphone use when Adapt to noise is on.
+
 ## alpha-11
 - Device card redesigned: the device sits on its own stage at the top of the card, with its type and connection labelled on it; name, Change, engine and EQ chips and the compare button below.
 - New motion for the device picture: it leans further and reacts to small tilts of the phone, smoothed so it doesn't shake, overshoots a touch and settles back straight. It floats gently when the phone is still. Tap it and it hops. The quarter-turn on connect lands with a small wobble. All motion off when the phone's animations are off.

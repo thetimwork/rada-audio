@@ -501,12 +501,14 @@ fun StudioScreen(columns: Int, s: Settings, st: RadaEngine.Status, version: Stri
     }
     Page(columns, "Studio", "Processing") {
         when (columns) {
-            1 -> { dyn(Modifier); ears(Modifier); adv(Modifier); output(Modifier) }
+            1 -> { NoiseCard(); dyn(Modifier); ears(Modifier); adv(Modifier); output(Modifier) }
             2 -> {
+                NoiseCard()
                 EqualRow(columns) { dyn(Modifier.weight(1f).fillMaxHeight()); ears(Modifier.weight(1f).fillMaxHeight()) }
                 EqualRow(columns) { adv(Modifier.weight(1f).fillMaxHeight()); output(Modifier.weight(1f).fillMaxHeight()) }
             }
             else -> {
+                NoiseCard()
                 EqualRow(columns) { dyn(Modifier.weight(1f).fillMaxHeight()); ears(Modifier.weight(1f).fillMaxHeight()); adv(Modifier.weight(1f).fillMaxHeight()) }
                 output(Modifier)
             }
