@@ -2,6 +2,12 @@
 
 Alpha builds are published under Releases as `alpha-N`, where N is the build number.
 
+## alpha-13
+- Noise around you (Studio): the noise meter now works on its own, with or without music.
+- Masking: pink noise, brown noise or a low tone, generated live, sitting just under the noise and following it slowly, with a level control and a hard safe limit. It hides noise; it doesn't remove it.
+- Hearing today: the day's noise dose from the NIOSH guideline (85 dB for 8 hours = 100%), with heads-ups at 50% and 100%.
+- About: Credits, one line naming and linking what Rada uses: Shizuku, Jetpack Compose, Kotlin, Figtree, Freeverb, Bauer crossfeed, Paul Kellet's pink noise filter, Blender, NIOSH, the Android Compatibility Definition.
+
 ## alpha-12
 - Adapt to noise (Studio tab): measures how loud it is around you through the phone's own microphone and lifts bass and clarity so noise doesn't swallow the music. Nothing below 45 dB, full lift by 80 dB, capped at +6 dB bass and +4.5 dB clarity, reacts over about two seconds. Gentle, Normal, Strong. Added on top of your EQ without changing it. Off on speakers. Shows the level with a place icon (quiet room, office, busy street, matatu, plane). Off by default.
 - Only a loudness number is computed; no audio is kept, saved or sent. Android shows its microphone dot while it listens. The dB figure is an estimate.

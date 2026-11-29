@@ -3,6 +3,7 @@ package africa.myrada.audio.engine
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -16,30 +17,42 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
- * Adapt to noise. Rada can't cancel noise, but it can stop noise from swallowing the music:
- * it measures how loud it is around you through the PHONE's microphone and lifts the bass and
- * clarity the noise is covering, then eases off when it is quiet.
+ * Everything Rada does with the noise around you, from one loudness measurement:
  *
- * - Only a loudness number is computed. No audio is kept, saved or sent.
- * - The phone's own mic, never the earbuds': an earbud mic would drop Bluetooth into call quality.
- * - Below 45 dB nothing changes. Full lift by 80 dB. Capped at +6 dB bass, +4.5 dB clarity.
- * - Reacts over about two seconds, so a passing hoot doesn't make the music pump.
- * - Off on speakers (it's for headphones and earbuds out in noise); the mic is released then too.
- * - The dB figure is an estimate: phone mics are not calibrated. It uses Android's guideline that
- *   a 90 dB SPL tone reads about 2500 RMS on the voice-recognition source.
+ * - Meter: how loud it is around you, with or without music.
+ * - Masking: a soft steady sound (pink noise, brown noise or a low tone) that sits just under the
+ *   noise and moves slowly with it, capped at a fixed safe limit. It hides noise; it doesn't remove it.
+ * - Hearing today: the day's noise dose, NIOSH guideline (85 dB for 8 hours = 100%, every 3 dB
+ *   louder halves the time). Counts the noise around you, not your music.
+ * - Adapt to noise: lifts bass and clarity while music plays through headphones. Nothing below
+ *   45 dB, full lift by 80 dB, capped at +6 dB bass, +4.5 dB clarity, about two seconds to settle.
+ *
+ * Only a loudness number is computed. No audio is kept, saved or sent. The phone's own mic is used,
+ * never the earbuds' (that would drop Bluetooth into call quality). The dB figure is an estimate:
+ * phone mics are not calibrated; it uses Android's guideline that a 90 dB SPL tone reads about
+ * 2500 RMS on the voice-recognition source.
  */
 object NoiseAdapt {
     data class State(
-        val enabled: Boolean = false,
+        val enabled: Boolean = false,      // Adapt to noise
         val strength: Float = 1f,          // 0.6 Gentle, 1 Normal, 1.35 Strong
+        val meterOn: Boolean = false,      // Noise around you
+        val maskOn: Boolean = false,
+        val maskSound: String = "pink",    // pink, brown, tone
+        val follow: Boolean = true,
+        val offset: Float = 0f,            // -12..6 dB
+        val maskLevel: Float = 0f,         // masking level, same dB scale as the meter
+        val dose: Float = 0f,              // percent of a safe day
         val listening: Boolean = false,    // the mic is open right now
         val db: Float = 0f,                // estimated level around you
         val bass: Float = 0f,              // dB being added
@@ -54,32 +67,51 @@ object NoiseAdapt {
     private const val FULL_DB = 80f
     const val MAX_BASS = 6f
     const val MAX_CLARITY = 4.5f
+    const val MASK_CAP = 72f                 // masking never goes above this, however noisy it is
+    const val MASK_FLOOR = 30f
     private const val SPL_OFFSET = 112.35f   // 20*log10(32768/2500) + 90
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
     private val main = Handler(Looper.getMainLooper())
+    private var prefs: SharedPreferences? = null
     @Volatile private var thread: Thread? = null
     @Volatile private var running = false
     @Volatile private var appliedBass = 0f
     @Volatile private var appliedClarity = 0f
+    private val masker = Masker()
 
     fun init(ctx: Context) {
-        val p = ctx.getSharedPreferences("rada_noise", Context.MODE_PRIVATE)
-        _state.value = _state.value.copy(enabled = p.getBoolean("on", false), strength = p.getFloat("strength", 1f))
+        val p = ctx.applicationContext.getSharedPreferences("rada_noise", Context.MODE_PRIVATE).also { prefs = it }
+        val today = LocalDate.now().toString()
+        val dose = if (p.getString("doseDay", null) == today) p.getFloat("dose", 0f) else 0f
+        _state.value = _state.value.copy(
+            enabled = p.getBoolean("on", false), strength = p.getFloat("strength", 1f),
+            meterOn = p.getBoolean("meter", false), maskOn = p.getBoolean("mask", false),
+            maskSound = p.getString("sound", "pink") ?: "pink", follow = p.getBoolean("follow", true),
+            offset = p.getFloat("offset", 0f), dose = dose,
+        )
     }
 
-    fun setEnabled(ctx: Context, on: Boolean) {
-        ctx.getSharedPreferences("rada_noise", Context.MODE_PRIVATE).edit().putBoolean("on", on).apply()
-        _state.value = _state.value.copy(enabled = on, message = null)
+    private fun save(ctx: Context, f: SharedPreferences.Editor.() -> Unit) {
+        (prefs ?: ctx.applicationContext.getSharedPreferences("rada_noise", Context.MODE_PRIVATE)).edit().apply(f).apply()
     }
 
-    fun setStrength(ctx: Context, s: Float) {
-        ctx.getSharedPreferences("rada_noise", Context.MODE_PRIVATE).edit().putFloat("strength", s).apply()
-        _state.value = _state.value.copy(strength = s)
+    fun setEnabled(ctx: Context, on: Boolean) { save(ctx) { putBoolean("on", on) }; _state.value = _state.value.copy(enabled = on, message = null) }
+    fun setStrength(ctx: Context, s: Float) { save(ctx) { putFloat("strength", s) }; _state.value = _state.value.copy(strength = s) }
+    fun setMeter(ctx: Context, on: Boolean) {
+        save(ctx) { putBoolean("meter", on); if (!on) putBoolean("mask", false) }
+        _state.value = _state.value.copy(meterOn = on, maskOn = if (on) _state.value.maskOn else false, message = null)
     }
+    fun setMask(ctx: Context, on: Boolean) { save(ctx) { putBoolean("mask", on) }; _state.value = _state.value.copy(maskOn = on && _state.value.meterOn) }
+    fun setSound(ctx: Context, s: String) { save(ctx) { putString("sound", s) }; _state.value = _state.value.copy(maskSound = s) }
+    fun setFollow(ctx: Context, on: Boolean) { save(ctx) { putBoolean("follow", on) }; _state.value = _state.value.copy(follow = on) }
+    fun setOffset(ctx: Context, v: Float) { save(ctx) { putFloat("offset", v) }; _state.value = _state.value.copy(offset = v) }
 
     fun hasMic(ctx: Context) = ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    /** True when anything needs the microphone: the meter, or Adapt to noise. */
+    fun wantsMic() = _state.value.meterOn || _state.value.enabled
 
     fun setMessage(m: String?) { _state.value = _state.value.copy(message = m) }
 
@@ -104,7 +136,8 @@ object NoiseAdapt {
         running = false
         thread?.join(500)
         thread = null
-        _state.value = _state.value.copy(listening = false, bass = 0f, clarity = 0f, db = 0f)
+        masker.stop()
+        _state.value = _state.value.copy(listening = false, bass = 0f, clarity = 0f, db = 0f, maskLevel = 0f)
         pushBoost(0f, 0f)
     }
 
@@ -125,7 +158,7 @@ object NoiseAdapt {
             }
         } catch (e: Exception) {
             Log.w(TAG, "mic", e)
-            setMessage("Android didn't let Rada use the microphone. Open Rada and turn Adapt to noise on again.")
+            setMessage("Android didn't let Rada use the microphone. Open Rada and switch it on again.")
             null
         }
     }
@@ -134,16 +167,18 @@ object NoiseAdapt {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
         var rec: AudioRecord? = null
         val block = ShortArray(RATE / 4)          // 250 ms
-        var shown = 0f; var bass = 0f; var clar = 0f; var hp = 0f; var lastX = 0f
+        var shown = 0f; var bass = 0f; var clar = 0f; var hp = 0f; var lastX = 0f; var mask = 0f
+        var doseSaved = 0L
         val hpA = exp(-2.0 * Math.PI * 200.0 / RATE).toFloat()   // de-emphasise rumble, roughly like A-weighting
         while (running) {
             val st = _state.value
             val speaker = DeviceTypes.isSpeaker(RadaEngine.status.value.output.kind)
-            val wanted = st.enabled && !speaker && RadaEngine.status.value.running
-            if (!wanted) {
+            val adapt = st.enabled && !speaker && RadaEngine.status.value.running
+            if (!st.meterOn && !adapt) {
                 rec?.let { runCatching { it.stop() }; it.release() }; rec = null
-                bass = 0f; clar = 0f
-                _state.value = _state.value.copy(listening = false, onSpeaker = speaker, bass = 0f, clarity = 0f)
+                bass = 0f; clar = 0f; mask = 0f; shown = 0f
+                masker.stop()
+                _state.value = _state.value.copy(listening = false, onSpeaker = speaker, bass = 0f, clarity = 0f, maskLevel = 0f)
                 pushBoost(0f, 0f)
                 Thread.sleep(500); continue
             }
@@ -163,19 +198,42 @@ object NoiseAdapt {
             val rms = sqrt(sum / n).toFloat()
             val db = (20f * log10(max(rms, 1f) / 32768f) + SPL_OFFSET).coerceIn(20f, 120f)
             shown = if (shown == 0f) db else shown + (db - shown) * 0.45f            // display: about half a second
-            val x = ((shown - QUIET_DB) / (FULL_DB - QUIET_DB)).coerceIn(0f, 1f) * st.strength
-            val k = 1f - exp(-0.25f / 0.7f)                                          // boost: about two seconds to settle
+            val blockS = n.toFloat() / RATE
+
+            // ---- Adapt to noise ----
+            val k = 1f - exp(-blockS / 0.7f)                                          // about two seconds to settle
+            val x = if (adapt) ((shown - QUIET_DB) / (FULL_DB - QUIET_DB)).coerceIn(0f, 1f) * st.strength else 0f
             bass += (min(MAX_BASS, MAX_BASS * x) - bass) * k
             clar += (min(MAX_CLARITY, MAX_CLARITY * x) - clar) * k
-            _state.value = _state.value.copy(listening = true, onSpeaker = false, db = shown, bass = bass, clarity = clar)
             pushBoost(bass, clar)
+
+            // ---- Masking: just under the noise (plus your offset), slow, never above the cap ----
+            val maskWanted = if (st.meterOn && st.maskOn)
+                (if (st.follow) (shown - 8f + st.offset).coerceIn(MASK_FLOOR, MASK_CAP) else min(MASK_CAP, 55f + st.offset)) else 0f
+            mask += (maskWanted - mask) * (1f - exp(-blockS / 1.5f))
+            if (st.meterOn && st.maskOn) masker.play(st.maskSound, maskAmp(mask)) else masker.stop()
+
+            // ---- Hearing today (NIOSH): allowed minutes = 480 / 2^((L-85)/3) ----
+            var dose = st.dose
+            if (st.meterOn && shown >= 80f) dose += (blockS / 60f) / (480f / 2f.pow((shown - 85f) / 3f)) * 100f
+            val now = System.currentTimeMillis()
+            if (now - doseSaved > 30_000) { doseSaved = now; val d = dose; save(ctx) { putString("doseDay", LocalDate.now().toString()); putFloat("dose", d) } }
+
+            _state.value = _state.value.copy(listening = true, onSpeaker = speaker, db = shown, bass = bass, clarity = clar,
+                maskLevel = mask, dose = dose)
         }
         rec?.let { runCatching { it.stop() }; it.release() }
+        masker.stop()
     }
+
+    /** Masking level (meter dB scale) to a linear amplitude for the generated sound, hard-capped. */
+    private fun maskAmp(level: Float): Float =
+        if (level < MASK_FLOOR - 1f) 0f else (10f.pow((min(level, MASK_CAP) - 88f) / 20f) * 0.9f)
 
     /** Re-applies the EQ when the boost has moved enough to hear: no point churning the effect. */
     private fun pushBoost(b: Float, c: Float) {
-        if (abs(b - appliedBass) < 0.25f && abs(c - appliedClarity) < 0.25f && !(b == 0f && c == 0f && (appliedBass != 0f || appliedClarity != 0f))) return
+        val toZero = b == 0f && c == 0f && (appliedBass != 0f || appliedClarity != 0f)
+        if (abs(b - appliedBass) < 0.25f && abs(c - appliedClarity) < 0.25f && !toZero) return
         appliedBass = b; appliedClarity = c
         main.post { RadaEngine.reapplyEq() }
     }

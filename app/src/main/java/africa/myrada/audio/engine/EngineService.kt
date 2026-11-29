@@ -51,7 +51,7 @@ class EngineService : Service() {
         RadaEngine.init(applicationContext)
         NoiseAdapt.init(applicationContext)
         startInForeground()
-        if (NoiseAdapt.state.value.enabled) NoiseAdapt.start(this)
+        if (NoiseAdapt.wantsMic()) NoiseAdapt.start(this)
         RadaEngine.start()
         refreshOutput()
         val filter = IntentFilter().apply {
@@ -73,7 +73,7 @@ class EngineService : Service() {
             ACTION_NOISE -> {
                 // Re-declare the service with (or without) microphone use, then start or stop listening.
                 startInForeground(projection = capture != null)
-                if (NoiseAdapt.state.value.enabled) NoiseAdapt.start(this) else NoiseAdapt.stop()
+                if (NoiseAdapt.wantsMic()) NoiseAdapt.start(this) else NoiseAdapt.stop()
             }
         }
         return START_STICKY
@@ -143,13 +143,13 @@ class EngineService : Service() {
             .build()
         var type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         if (projection && Build.VERSION.SDK_INT >= 29) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-        val mic = NoiseAdapt.state.value.enabled && NoiseAdapt.hasMic(this) && Build.VERSION.SDK_INT >= 30
+        val mic = NoiseAdapt.wantsMic() && NoiseAdapt.hasMic(this) && Build.VERSION.SDK_INT >= 30
         try {
             ServiceCompat.startForeground(this, 1, notification, if (mic) type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else type)
         } catch (e: SecurityException) {
             // Android only allows microphone use to start while Rada is open on screen.
             ServiceCompat.startForeground(this, 1, notification, type)
-            if (mic) NoiseAdapt.setMessage("Open Rada to let Adapt to noise listen again.")
+            if (mic) NoiseAdapt.setMessage("Open Rada to let it listen again.")
         }
     }
 

@@ -151,6 +151,11 @@ Crossfeed and Virtual surround are for headphones. While you play through a spea
 
 <img src="screens/phone-studio-light.png" width="300" alt="Studio">
 
+**Noise around you.** A noise meter that works with or without music. Switch it on (Rada asks for microphone access the first time) and it shows about how loud it is around you, with a place it sounds like.
+
+- **Masking** plays a soft steady sound in your earphones: **Pink** (soft and even, like rain), **Brown** (deep, like a plane cabin) or **Tone** (a low, slowly breathing hum). With **Follows the noise** on, it sits just under the noise and moves slowly with it. **Level** makes it quieter or louder than usual. It can never go past a fixed safe limit. Masking hides noise; it doesn't remove it. Phones can't cancel noise through earphones: the sound would arrive far too late to cancel anything.
+- **Hearing today** shows how much of a safe day's noise you've had, using the NIOSH guideline: 8 hours at 85 dB is 100%, and every 3 dB louder halves the time. It counts the noise around you, not your music, and resets each day.
+
 **Adapt to noise.** Rada can't cancel noise, but it can keep music clear when it gets loud around you. Switch it on (Rada asks for microphone access the first time). It measures how loud it is through the phone's own microphone, never your earbuds' mic, and shows the level with a place it sounds like: a quiet room, an office, a busy street, a matatu or a plane.
 
 - Below about 45 dB it does nothing. As it gets louder it lifts bass and clarity, fully by about 80 dB, never more than +6 dB bass and +4.5 dB clarity.
@@ -179,6 +184,8 @@ Crossfeed and Virtual surround are for headphones. While you play through a spea
 - **Reset this output** returns it to the defaults.
 
 ## 9. About
+
+About also has **Credits**: one line naming the projects, tools and sources Rada uses, each linked where it has a public page.
 
 <img src="screens/phone-about-light.png" width="300" alt="About">
 

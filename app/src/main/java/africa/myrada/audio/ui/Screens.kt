@@ -501,14 +501,14 @@ fun StudioScreen(columns: Int, s: Settings, st: RadaEngine.Status, version: Stri
     }
     Page(columns, "Studio", "Processing") {
         when (columns) {
-            1 -> { NoiseCard(); dyn(Modifier); ears(Modifier); adv(Modifier); output(Modifier) }
+            1 -> { NoiseAroundCard(); NoiseCard(); dyn(Modifier); ears(Modifier); adv(Modifier); output(Modifier) }
             2 -> {
-                NoiseCard()
+                EqualRow(columns) { NoiseAroundCard(Modifier.weight(1f).fillMaxHeight()); NoiseCard(Modifier.weight(1f).fillMaxHeight()) }
                 EqualRow(columns) { dyn(Modifier.weight(1f).fillMaxHeight()); ears(Modifier.weight(1f).fillMaxHeight()) }
                 EqualRow(columns) { adv(Modifier.weight(1f).fillMaxHeight()); output(Modifier.weight(1f).fillMaxHeight()) }
             }
             else -> {
-                NoiseCard()
+                EqualRow(columns) { NoiseAroundCard(Modifier.weight(1f).fillMaxHeight()); NoiseCard(Modifier.weight(1f).fillMaxHeight()) }
                 EqualRow(columns) { dyn(Modifier.weight(1f).fillMaxHeight()); ears(Modifier.weight(1f).fillMaxHeight()); adv(Modifier.weight(1f).fillMaxHeight()) }
                 output(Modifier)
             }
@@ -639,9 +639,49 @@ fun AboutScreen(columns: Int, version: String) {
     }
     Page(columns, "About", "Rada Audio") {
         when (columns) {
-            1 -> { what(Modifier); made(Modifier); qr(Modifier) }
-            2 -> { what(Modifier); EqualRow(columns) { made(Modifier.weight(1f).fillMaxHeight()); qr(Modifier.weight(1f).fillMaxHeight()) } }
-            else -> EqualRow(columns) { what(Modifier.weight(2f).fillMaxHeight()); Stack { made(Modifier); qr(Modifier.weight(1f)) } }
+            1 -> { what(Modifier); made(Modifier); qr(Modifier); Credits() }
+            2 -> { what(Modifier); EqualRow(columns) { made(Modifier.weight(1f).fillMaxHeight()); qr(Modifier.weight(1f).fillMaxHeight()) }; Credits() }
+            else -> { EqualRow(columns) { what(Modifier.weight(2f).fillMaxHeight()); Stack { made(Modifier); qr(Modifier.weight(1f)) } }; Credits() }
+        }
+    }
+}
+
+/** What Rada uses, with links. Giving credit. */
+private val CREDITS = listOf(
+    "Shizuku" to "https://github.com/RikkaApps/Shizuku",
+    "Jetpack Compose" to "https://developer.android.com/compose",
+    "Kotlin" to "https://kotlinlang.org",
+    "Figtree font by Erik Kennedy" to "https://github.com/erikdkennedy/figtree",
+    "Freeverb by Jezar at Dreampoint" to "https://ccrma.stanford.edu/~jos/pasp/Freeverb.html",
+    "Bauer crossfeed (1961)" to null,
+    "Paul Kellet's pink noise filter" to null,
+    "Blender" to "https://www.blender.org",
+    "NIOSH noise guideline" to "https://www.cdc.gov/niosh/",
+    "Android Compatibility Definition" to "https://source.android.com/docs/compatibility/cdd",
+)
+
+@Composable
+private fun Credits() {
+    val ctx = LocalContext.current
+    Panel(Modifier, title = "Credits") {
+        val ink = Pal.black; val muted = Pal.muted2
+        val text = androidx.compose.ui.text.buildAnnotatedString {
+            withStyle(androidx.compose.ui.text.SpanStyle(color = muted)) { append("Built with ") }
+            CREDITS.forEachIndexed { i, (name, url) ->
+                if (url != null) {
+                    pushStringAnnotation("url", url)
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = ink, fontWeight = FontWeight.SemiBold,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)) { append(name) }
+                    pop()
+                } else withStyle(androidx.compose.ui.text.SpanStyle(color = ink, fontWeight = FontWeight.SemiBold)) { append(name) }
+                withStyle(androidx.compose.ui.text.SpanStyle(color = muted)) { append(if (i < CREDITS.size - 1) " · " else ". Thank you.") }
+            }
+        }
+        @Suppress("DEPRECATION")
+        androidx.compose.foundation.text.ClickableText(text, style = androidx.compose.ui.text.TextStyle(fontFamily = Figtree, fontSize = 13.sp, lineHeight = 20.sp)) { off ->
+            text.getStringAnnotations("url", off, off).firstOrNull()?.let { a ->
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.item))) }
+            }
         }
     }
 }
